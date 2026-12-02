@@ -26,6 +26,11 @@ public interface HspGateway {
     /** Live tool list with input schemas (mock returns its own description). */
     JsonNode describeTools();
 
+    /** Implementation-specific counters for the admin page (e.g. the mock's duplicate-submit count). */
+    default JsonNode diagnostics() {
+        return null;
+    }
+
     record OrderCreated(String flowId, String paymentRequestId, String paymentUrl, JsonNode raw) {}
 
     record Prepared(

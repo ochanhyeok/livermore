@@ -1,7 +1,6 @@
 package io.livermore.payment;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,7 +44,7 @@ public record PaymentView(
         return new PaymentView(
                 p.getId(), p.getIdempotencyKey(), p.getStatus(), p.getHspStatus(), p.getTask(), p.getMerchantName(),
                 p.getPayTo(), p.getPayer(), p.getAmountUsd(), p.getNetwork(), p.getCoin(), p.getTokenAddress(),
-                p.getProtocol(), p.getFlowId(), p.getPaymentRequestId(), p.getTokenTotalRaw(), tokenAmount(p),
+                p.getProtocol(), p.getFlowId(), p.getPaymentRequestId(), p.getTokenTotalRaw(), p.tokenAmount(),
                 p.getQuoteExpiresAt(), p.getPrepareCount(), p.getSubmitCalls(), p.getAttributionVerified(),
                 emptyToNull(p.getTxSignature()), p.getHspStatusReason(), p.getRegistryTxHash(), p.getLastError(),
                 nextAction(p), p.getCreatedAt(), p.getUpdatedAt(),
@@ -66,19 +65,13 @@ public record PaymentView(
                 "pay_to", p.getPayTo(),
                 "payer", p.getPayer(),
                 "token_total_raw", p.getTokenTotalRaw(),
-                "token_amount", tokenAmount(p) + " " + p.getCoin(),
+                "token_amount", p.tokenAmount() + " " + p.getCoin(),
                 "quote_expires_at", String.valueOf(p.getQuoteExpiresAt())));
         m.put("approve", "POST " + path);
         m.put("body", Map.of("tokenTotalRaw", p.getTokenTotalRaw()));
         return m;
     }
 
-    private static String tokenAmount(Payment p) {
-        if (p.getTokenTotalRaw() == null) {
-            return null;
-        }
-        return new BigDecimal(new BigInteger(p.getTokenTotalRaw())).movePointLeft(p.getTokenDecimals()).toPlainString();
-    }
 
     private static String emptyToNull(String s) {
         return s == null || s.isBlank() ? null : s;

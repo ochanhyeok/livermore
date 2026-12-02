@@ -30,7 +30,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * End-to-end payer flow against the mock gateway, H2 and the real state machine.
@@ -109,7 +108,7 @@ class PaymentFlowIntegrationTest {
         String key = UUID.randomUUID().toString();
         service.create(key, "task A", null, null);
         assertThatThrownBy(() -> service.create(key, "task B", null, null))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(PaymentConflictException.class)
                 .hasMessageContaining("different request");
     }
 
@@ -218,7 +217,7 @@ class PaymentFlowIntegrationTest {
     void approvalWithStaleAmount_isRejected() {
         Payment p = create("stale approval", null);
         assertThatThrownBy(() -> engine.approveSign(p.getId(), "999"))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(PaymentConflictException.class)
                 .hasMessageContaining("re-quoted");
     }
 
@@ -226,7 +225,7 @@ class PaymentFlowIntegrationTest {
     void approvalInWrongState_isRejected() {
         Payment p = create("wrong state", null);
         assertThatThrownBy(() -> engine.approveSubmit(p.getId(), null))
-                .isInstanceOf(ResponseStatusException.class)
+                .isInstanceOf(PaymentConflictException.class)
                 .hasMessageContaining("AWAITING_SIGN_APPROVAL");
     }
 

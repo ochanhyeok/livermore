@@ -200,7 +200,8 @@ public class MockHspGateway implements HspGateway {
         return r;
     }
 
-    public ObjectNode stats() {
+    @Override
+    public ObjectNode diagnostics() {
         ObjectNode r = Json.obj();
         r.put("orders", orders.count());
         r.put("submit_payment_calls", orders.totalSubmitCalls());

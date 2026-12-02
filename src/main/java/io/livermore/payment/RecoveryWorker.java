@@ -18,30 +18,33 @@ public class RecoveryWorker {
     private static final Logger log = LoggerFactory.getLogger(RecoveryWorker.class);
 
     private final PaymentRepository payments;
-    private final PaymentEventRepository events;
+    private final PaymentJournal journal;
     private final PaymentEngine engine;
 
-    public RecoveryWorker(PaymentRepository payments, PaymentEventRepository events, PaymentEngine engine) {
+    public RecoveryWorker(PaymentRepository payments, PaymentJournal journal, PaymentEngine engine) {
         this.payments = payments;
-        this.events = events;
+        this.journal = journal;
         this.engine = engine;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void recoverOnStartup() {
-        List<Payment> inFlight = payments.findByStatusIn(PaymentStatus.AUTOMATIC);
+        List<Payment> inFlight = inFlight();
         log.info("RECOVERY: {} in-flight payment(s) found on startup", inFlight.size());
         for (Payment p : inFlight) {
-            events.save(new PaymentEvent(p.getId(), p.getStatus(), p.getStatus(),
-                    "process restarted; resuming from persisted state " + p.getStatus()
-                            + (PaymentStatus.SUBMIT_FENCED.contains(p.getStatus()) ? " (query only, no resubmission)" : "")));
+            journal.commit(p, "process restarted; resuming from persisted state " + p.getStatus()
+                    + (p.getStatus().submitFenced() ? " (query only, no resubmission)" : ""));
             run(p);
         }
     }
 
     @Scheduled(fixedDelayString = "${livermore.scheduler.tick:3s}", initialDelayString = "${livermore.scheduler.tick:3s}")
     public void tick() {
-        payments.findByStatusIn(PaymentStatus.AUTOMATIC).forEach(this::run);
+        inFlight().forEach(this::run);
+    }
+
+    private List<Payment> inFlight() {
+        return payments.findByStatusIn(PaymentStatus.AUTOMATIC).stream().filter(engine::needsBackgroundWork).toList();
     }
 
     private void run(Payment p) {

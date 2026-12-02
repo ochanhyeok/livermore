@@ -4,7 +4,6 @@ import io.livermore.chain.SettlementRegistryClient;
 import io.livermore.config.Json;
 import io.livermore.config.LivermoreProperties;
 import io.livermore.hsp.HspGateway;
-import io.livermore.hsp.MockHspGateway;
 import io.livermore.payment.PaymentRepository;
 import io.livermore.wallet.BalanceChecker;
 import io.livermore.wallet.PayerWallet;
@@ -65,8 +64,8 @@ public class AdminController {
         out.put("payments_by_status", byStatus);
         out.put("submit_payment_calls", payments.totalSubmitCalls());
         out.put("payments_submitted_more_than_once", payments.paymentsWithMultipleSubmitCalls());
-        if (hsp instanceof MockHspGateway mock) {
-            out.put("mock_gateway_view", Json.plain(mock.stats()));
+        if (hsp.diagnostics() != null) {
+            out.put("gateway_view", Json.plain(hsp.diagnostics()));
         }
         return out;
     }

@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Payer agent API. */
 @RestController
@@ -23,14 +22,14 @@ public class PaymentController {
     private final PaymentService service;
     private final PaymentEngine engine;
     private final PaymentRepository payments;
-    private final PaymentEventRepository events;
+    private final PaymentJournal journal;
 
     public PaymentController(PaymentService service, PaymentEngine engine, PaymentRepository payments,
-                             PaymentEventRepository events) {
+                             PaymentJournal journal) {
         this.service = service;
         this.engine = engine;
         this.payments = payments;
-        this.events = events;
+        this.journal = journal;
     }
 
     public record CreatePaymentRequest(@NotBlank @Size(max = 2000) String task, String receiverUrl) {}
@@ -60,7 +59,7 @@ public class PaymentController {
 
     @GetMapping("/{id}")
     public PaymentView get(@PathVariable String id) {
-        return view(payments.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
+        return view(journal.load(id));
     }
 
     @GetMapping
@@ -69,6 +68,6 @@ public class PaymentController {
     }
 
     private PaymentView view(Payment p) {
-        return PaymentView.of(p, events.findByPaymentIdOrderByIdAsc(p.getId()));
+        return PaymentView.of(p, journal.history(p.getId()));
     }
 }
