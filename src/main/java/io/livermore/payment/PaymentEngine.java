@@ -293,7 +293,7 @@ public class PaymentEngine {
         journal.commit(p, "gateway status " + q.status()
                 + switch (p.getStatus()) {
                     case SAFE -> " (on-chain, half confirmations, NOT final)";
-                    case FINALIZED -> " (final) tx=" + p.getTxSignature();
+                    case FINALIZED -> " (final)" + (p.getTxSignature() != null ? " tx=" + p.getTxSignature() : " (no tx hash returned)");
                     case FAILED -> " reason=" + q.statusReason();
                     default -> "";
                 });

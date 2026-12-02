@@ -18,13 +18,16 @@
 - On-chain: `LivermoreSettlementRegistry` on HashKey Chain testnet (133) records a receipt per paymentRequestId; a duplicate reverts (on-chain idempotency).
 
 ## Stack
-Java 21, Spring Boot 3, Spring Data JPA (H2 file DB so state survives restarts), web3j (EIP-712 signing + contract calls), MCP Java client (Streamable HTTP). Fallback if MCP client is a problem: call JSON-RPC directly over HTTP POST with RestClient (`initialize` → keep `Mcp-Session-Id` header → `tools/call`). Give up on the SDK after 30 min.
+Java 21, Spring Boot 4.2 (Initializr no longer offers 3.x), Spring Data JPA (H2 file DB `./data/` so state survives restarts), web3j 4.14 (EIP-712 signing + contract calls). MCP: own minimal JSON-RPC client over Streamable HTTP (`hsp/McpClient`: initialize → keep `Mcp-Session-Id` → tools/call, JSON or SSE). No MCP SDK.
+- Spring MVC uses Jackson 3 (`tools.jackson`); HSP payloads use Jackson 2 (`com.fasterxml`, via web3j) through `config/Json`. Controllers return records/Maps, never Jackson 2 nodes.
+- Run: `cp .env.example .env` → `./gradlew bootRun` (default HSP_MODE=mock). Tests: `./gradlew test`.
 
 ## HSP Agentic Payment (QA) — facts from the official guide
 - MCP endpoint: `https://mcp-qa.hashkeymerchant.com/` (Streamable HTTP). Health: `GET /health` → `{"status":"ok"}`.
 - Config key: `hsp-agentic-payment`. Claude Code: `claude mcp add --transport http hsp-agentic-payment https://mcp-qa.hashkeymerchant.com/ --scope user`
 - No App Key/Secret needed (HSP manages them server-side). Only IP allowlisting. Do not retry a blocked endpoint repeatedly.
 - 8 tools must all exist: get_chain_config, create_order, get_order, prepare_payment, finalize_payment, estimate_fee, submit_payment, query_payment. **Read live input schemas before calling. Never invent arguments.**
+- Extra rules from the guide (rev 2026-10-30): protocol is `tokens[].payment_protocol` = eip3009 or permit2 (permit2 needs a manual Permit2 approval by the team). Check payer balance ≥ token_total_raw before signing. `gas_fee_advanced` true = platform pays gas; false = gas included in total. No terminal status after 10 min → report "Pending confirmation", keep querying. Unknown status/error → show it, never infer. Result fields: payment.tx_signature, payment.network, payment.to_pay_address, payment.payer_address.
 - Flow:
   1. `get_chain_config` → use its network, chain_id, token address, decimals, payment_protocol. Do not hardcode from memory.
   2. `create_order(merchant_name, pay_to, cart_mandate)` — amount.currency USD; no merchant_authorization; method_data.supported_methods = `https://www.x402.org/`, data.x402Version = 2. Returns flow_id, payment_request_id, payment_url. Keep both IDs.
@@ -47,15 +50,22 @@ Java 21, Spring Boot 3, Spring Data JPA (H2 file DB so state survives restarts),
 `contracts/LivermoreSettlementRegistry.sol` (compiles with solc 0.8.24). `record(paymentRequestId, payer, payTo, amountRaw, hspTxHash, network)` onlyOperator, reverts `AlreadyRecorded` on duplicate. Deploy via Remix + MetaMask on HashKey testnet: RPC `https://testnet.hsk.xyz`, chain 133, explorer `https://testnet-explorer.hskchain.net`. Mainnet later: RPC `https://mainnet.hsk.xyz`, chain 177.
 
 ## Payment state machine (persist every transition BEFORE the next external call)
-REQUESTED → ORDER_CREATED → PREPARED → AWAITING_SIGN_APPROVAL → SIGNED → MANDATE_FINALIZED → AWAITING_SUBMIT_APPROVAL → SUBMITTED → SAFE → FINALIZED → RECORDED_ONCHAIN
-Side exits: QUOTE_EXPIRED (→ back to PREPARED), FAILED.
+REQUESTED → ORDER_CREATING → ORDER_CREATED → AWAITING_SIGN_APPROVAL → SIGNED → MANDATE_FINALIZED → AWAITING_SUBMIT_APPROVAL → SUBMITTING → SUBMITTED → SAFE → FINALIZED → RECORDING_ONCHAIN → RECORDED_ONCHAIN
+Side exits: QUOTE_EXPIRED (→ re-prepare, new approvals + signature), FAILED, REJECTED (payer policy).
+- Allowed transitions live in `PaymentStatus` (table); `Payment` aggregate enforces invariants; `PaymentJournal` persists + writes the audit trail; `PaymentEngine` only orchestrates calls.
+- SUBMITTING is the fence: after it, only query_payment. If the gateway explicitly has no payment, wait until the signed validBefore/quote expiry + 60 s, then re-quote (the old authorization can no longer execute).
+- ORDER_CREATING retry may orphan an unpaid order (no funds can move without a signature) — documented limitation.
+- Registry `AlreadyRecorded`: check `isRecorded()` first; treat as success.
 - Idempotency-Key header on POST /payments → same key returns the same payment, never a second order.
 - Recovery scheduler on startup + periodic: anything SUBMITTED or later → only query_payment, never resubmit. Before SUBMITTED → resume from the persisted step (re-prepare if quote expired).
-- Approvals: POST /payments/{id}/approve-sign and /approve-submit (human in the loop, required by the HSP guide). Optional auto-approve under a per-payment cap for the demo, clearly labeled.
+- Approvals: POST /payments/{id}/approve-sign and /approve-submit with body {"tokenTotalRaw": "..."} (stale amount → 409). Human in the loop is required by the HSP guide; AUTO_APPROVE exists but stays false.
+- Demo crash: CHAOS_ENABLED=true + header `X-Chaos-Crash-At: AFTER_SUBMIT|BEFORE_SUBMIT|AFTER_SIGN` → Runtime.halt (like kill -9). `/admin/stats` shows submit_payment_calls and duplicates.
 
 ## Architecture
 - `HspGateway` interface → `McpHspGateway` (real) and `MockHspGateway` (same shapes, moves nothing, never fakes a tx hash). Mode via `HSP_MODE=mcp|mock`.
 - Receiver agent endpoints: `GET /.well-known/agent-card.json`, `POST /a2a/receiver/quote`.
+- Admin: `GET /admin/hsp/tools` (live MCP schemas — verify argument names before the first real payment), `/admin/hsp/chain-config`, `/admin/stats`.
+- Field names in `McpHspGateway` args and `CartMandateBuilder` follow the guide but are NOT yet verified against live schemas (IP allowlist pending as of 2026-12-02 19:20 KST: Cloudflare 403).
 - Payer agent: `POST /payments` (Idempotency-Key), approvals, `GET /payments/{id}`.
 
 ## Plan for tonight
