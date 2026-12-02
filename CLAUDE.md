@@ -47,6 +47,7 @@ Java 21, Spring Boot 4.2 (Initializr no longer offers 3.x), Spring Data JPA (H2 
 - Private key only in `.env` (gitignored). Never commit, never log.
 
 ## Contract
+- **Deployed (HSK testnet 133):** `0x0b1e10EfbB52cb5004023B59DcB3faF16ea1E2d6` — tx `0x72141f23b7470ab0598d87fa690e8f233988c41c05b0b6db9ee56f3ae96b4cca`, operator = payer wallet `0x1d9bA765A2Ec8caE404201B3C2Bc1E995c7A3174`. Compiled solc 0.8.34, EVM paris, optimizer 200 (Remix). Mainnet (177): not yet.
 `contracts/LivermoreSettlementRegistry.sol` (compiles with solc 0.8.24). `record(paymentRequestId, payer, payTo, amountRaw, hspTxHash, network)` onlyOperator, reverts `AlreadyRecorded` on duplicate. Deploy via Remix + MetaMask on HashKey testnet: RPC `https://testnet.hsk.xyz`, chain 133, explorer `https://testnet-explorer.hskchain.net`. Mainnet later: RPC `https://mainnet.hsk.xyz`, chain 177.
 
 ## Payment state machine (persist every transition BEFORE the next external call)

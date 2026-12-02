@@ -45,6 +45,12 @@ Crash demo: start with `CHAOS_ENABLED=true` and add the header `X-Chaos-Crash-At
 halts right after the gateway accepts the submission. Restart the app and the payment recovers by
 query only, with no second submission.
 
+## Deployments
+
+| Network | Contract | Address |
+|---|---|---|
+| HSK Chain Testnet (133) | `LivermoreSettlementRegistry` | [`0x0b1e10EfbB52cb5004023B59DcB3faF16ea1E2d6`](https://testnet-explorer.hskchain.net/address/0x0b1e10EfbB52cb5004023B59DcB3faF16ea1E2d6) |
+
 ## Stack
 
 Java 21 · Spring Boot 4 · Spring Data JPA + H2 · web3j (EIP-712, contract calls) · a minimal MCP
