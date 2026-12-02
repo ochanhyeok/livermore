@@ -22,6 +22,87 @@ What sets it apart is financial-grade consistency:
 - **Human in the loop.** Explicit approval is required before signing and before submitting, as the HSP guide requires.
 - **On-chain idempotency.** The registry rejects a second receipt for the same payment.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Livermore[Livermore (Spring Boot)]
+    R[Receiver agent<br/>agent-card + /a2a/receiver/quote]
+    P[Payer agent<br/>PaymentService → PaymentEngine]
+    DB[(H2 file DB<br/>Payment + audit trail)]
+    W[RecoveryWorker<br/>startup + every 3 s]
+  end
+  H[Human approver]
+  HSP[HSP Agentic Payment<br/>MCP: create_order … query_payment]
+  NET[(Payment network<br/>e.g. Sepolia USDC)]
+  HSK[(HSK Chain<br/>LivermoreSettlementRegistry)]
+
+  P -- A2A quote --> R
+  H -- approve-sign / approve-submit --> P
+  P <--> DB
+  W --> P
+  P -- MCP Streamable HTTP --> HSP
+  HSP -- broadcasts EIP-3009 transfer --> NET
+  P -- record(paymentRequestId, …) --> HSK
+```
+
+## State machine
+
+Every state is committed before the next external call. Bold edges are the only way out of an in-doubt state.
+
+```mermaid
+stateDiagram-v2
+  [*] --> REQUESTED
+  REQUESTED --> ORDER_CREATING
+  REQUESTED --> REJECTED: over cap
+  ORDER_CREATING --> ORDER_CREATED: create_order
+  ORDER_CREATED --> AWAITING_SIGN_APPROVAL: prepare_payment (quote locked)
+  AWAITING_SIGN_APPROVAL --> SIGNED: human approves + EIP-712 sign
+  SIGNED --> MANDATE_FINALIZED: finalize_payment
+  MANDATE_FINALIZED --> AWAITING_SUBMIT_APPROVAL
+  AWAITING_SUBMIT_APPROVAL --> SUBMITTING: human approves (fence persisted)
+  SUBMITTING --> SUBMITTED: submit_payment / recovery query
+  SUBMITTED --> SAFE: payment-safe
+  SUBMITTED --> FINALIZED: payment-finalized
+  SAFE --> FINALIZED
+  FINALIZED --> RECORDING_ONCHAIN
+  RECORDING_ONCHAIN --> RECORDED_ONCHAIN: record() / already recorded
+  AWAITING_SIGN_APPROVAL --> QUOTE_EXPIRED: 5 min / 30043
+  AWAITING_SUBMIT_APPROVAL --> QUOTE_EXPIRED
+  SUBMITTING --> QUOTE_EXPIRED: gateway has no payment AND signature expired
+  QUOTE_EXPIRED --> AWAITING_SIGN_APPROVAL: re-prepare (new approval + signature)
+  SUBMITTED --> FAILED: payment-failed
+```
+
+## What happens when it crashes
+
+| Crash point | Persisted state | On restart | Result |
+|---|---|---|---|
+| During `create_order` | `ORDER_CREATING` | creates the order again | no funds can move without a signature; at worst one unpaid order is orphaned |
+| After signing | `SIGNED` | continues with `finalize_payment` | same signature, same quote |
+| Just before `submit_payment` | `SUBMITTING` | **query only**. The gateway has no payment, so it waits until the signed `validBefore` + 60 s, then re-quotes | the old authorization can no longer execute, so the payment is made once |
+| Right after the gateway accepted `submit_payment` | `SUBMITTING` | **query only**. The gateway has it, so the agent adopts its status | `submit_payment` called exactly once |
+| During `record()` on HSK Chain | `RECORDING_ONCHAIN` | `isRecorded()` first | the contract also reverts duplicates |
+
+All of these are covered by tests (`PaymentFlowIntegrationTest`) and by `scripts/demo.sh`, which kills the JVM for real.
+
+## Payer safety
+
+- Explicit human approval before signing **and** before submitting. The approver may pin the `tokenTotalRaw`
+  they reviewed; if the agent re-quoted in between, the approval is rejected with 409.
+- Per-payment cap on the USD quote, and again on the locked token amount (`max-per-payment-usd + max-gas-usd`).
+- `pay_to` and `payer` returned by `prepare_payment` must match the quoted recipient and our wallet.
+- The payer's balance of the exact token contract is checked before signing.
+- The eip712 object from `prepare_payment` is signed unchanged. JWTs and payloads are never built locally.
+- The registry client refuses to start recording when the key is not the registry `operator`.
+
+## Known limitations
+
+- HSP tool argument names and the cart-mandate layout follow the HSP guide. They still need checking
+  against the live MCP schemas (`GET /admin/hsp/tools`) once QA allowlisting is done.
+- A crash during `create_order` can leave one unpaid orphan order (no funds at risk).
+- Single instance. Locks are in-process; the DB `@Version` guards against concurrent writers.
+
 ## Run
 
 ```bash
@@ -41,9 +122,10 @@ curl localhost:8080/payments/{id}     # status + full audit trail
 curl localhost:8080/admin/stats       # submit_payment calls / duplicates
 ```
 
-Crash demo: start with `CHAOS_ENABLED=true` and add the header `X-Chaos-Crash-At: AFTER_SUBMIT`. The JVM
-halts right after the gateway accepts the submission. Restart the app and the payment recovers by
-query only, with no second submission.
+**Crash demo:** `scripts/demo.sh` (needs `CHAOS_ENABLED=true`) runs the whole story: A2A quote →
+two human approvals → the JVM is halted right after the gateway accepts `submit_payment` → restart
+→ recovery by query only → finalized → receipt on HSK Chain. It ends by printing the audit trail and the
+duplicate-submission count. Add `--yes` to skip the prompts.
 
 ## Deployments
 
@@ -55,5 +137,3 @@ query only, with no second submission.
 
 Java 21 · Spring Boot 4 · Spring Data JPA + H2 · web3j (EIP-712, contract calls) · a minimal MCP
 Streamable-HTTP client · Solidity 0.8.24.
-
-_More documentation (architecture, state diagram, deployed addresses, demo video) coming._

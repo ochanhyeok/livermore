@@ -56,7 +56,7 @@ public class AdminController {
         out.put("payer_key_ephemeral", wallet.ephemeral());
         out.put("auto_approve", props.payer().autoApprove());
         out.put("balance_check", balances.enabled());
-        out.put("registry", registry.enabled() ? registry.registryAddress() : "disabled");
+        out.put("registry", registry.status());
         Map<String, Long> byStatus = new LinkedHashMap<>();
         for (Object[] row : payments.countByStatus()) {
             byStatus.put(String.valueOf(row[0]), (Long) row[1]);

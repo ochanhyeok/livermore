@@ -38,19 +38,57 @@ public class SettlementRegistryClient {
     private final LivermoreProperties.Chain cfg;
     private final PayerWallet wallet;
     private final Web3j web3j;
+    private final String status;
 
     public SettlementRegistryClient(LivermoreProperties props, PayerWallet wallet) {
         this.cfg = props.chain();
         this.wallet = wallet;
-        boolean on = cfg.enabled() && cfg.registryAddress() != null && !cfg.registryAddress().isBlank();
-        this.web3j = on ? Web3j.build(new HttpService(cfg.rpcUrl())) : null;
-        if (cfg.enabled() && !on) {
-            log.warn("livermore.chain.enabled=true but REGISTRY_ADDRESS is empty: on-chain recording disabled");
+        if (!cfg.enabled()) {
+            this.web3j = null;
+            this.status = "disabled";
+        } else if (cfg.registryAddress() == null || cfg.registryAddress().isBlank()) {
+            this.web3j = null;
+            this.status = "disabled: REGISTRY_ADDRESS is empty";
+        } else {
+            Web3j client = Web3j.build(new HttpService(cfg.rpcUrl()));
+            String problem = operatorProblem(client);
+            this.web3j = problem == null ? client : null;
+            this.status = problem == null ? "enabled: " + cfg.registryAddress() : "disabled: " + problem;
+        }
+        if (cfg.enabled() && web3j == null) {
+            log.warn("On-chain receipts {}", status);
+        } else if (web3j != null) {
+            log.info("On-chain receipts enabled: registry {} on chain {}, operator = payer {}", cfg.registryAddress(), cfg.chainId(), wallet.address());
+        }
+    }
+
+    /**
+     * record() is onlyOperator. If our key is not the registry's operator every record would revert
+     * with NotOperator, so refuse up front instead of retrying forever.
+     */
+    private String operatorProblem(Web3j client) {
+        Function fn = new Function("operator", List.of(), List.of(new TypeReference<Address>() {}));
+        try {
+            String out = client.ethCall(
+                    Transaction.createEthCallTransaction(wallet.address(), cfg.registryAddress(), FunctionEncoder.encode(fn)),
+                    DefaultBlockParameterName.LATEST).send().getValue();
+            String operator = (String) FunctionReturnDecoder.decode(out, fn.getOutputParameters()).get(0).getValue();
+            if (!operator.equalsIgnoreCase(wallet.address())) {
+                return "payer " + wallet.address() + " is not the registry operator " + operator
+                        + " (set LIVERMORE_PRIVATE_KEY to the deployer wallet)";
+            }
+            return null;
+        } catch (Exception e) {
+            return "cannot read operator() from " + cfg.registryAddress() + " via " + cfg.rpcUrl() + ": " + e.getMessage();
         }
     }
 
     public boolean enabled() {
         return web3j != null;
+    }
+
+    public String status() {
+        return status;
     }
 
     public String explorerTx(String txHash) {
