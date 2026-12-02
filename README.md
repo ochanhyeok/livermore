@@ -127,6 +127,10 @@ two human approvals → the JVM is halted right after the gateway accepts `submi
 → recovery by query only → finalized → receipt on HSK Chain. It ends by printing the audit trail and the
 duplicate-submission count. Add `--yes` to skip the prompts.
 
+## Demo video
+
+https://youtu.be/2-w2LaA7GPw (2 min). Recorded from the live demo console at `/demo/` with `scripts/video/rec.mjs`: the server is really killed after submit and really restarted. HSP runs on the mock gateway in this video (QA allowlist pending).
+
 ## Deployments
 
 | Network | Contract | Address |
