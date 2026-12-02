@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:livermore-test;DB_CLOSE_DELAY=-1
+livermore:
+  hsp:
+    mode: mock
+    mock-submit-latency: 0ms
+  payer:
+    private-key: ""
+    max-per-payment-usd: 1.00
+    max-gas-usd: 0.50
+    auto-approve: false
+    balance-rpc-url: ""
+  receiver:
+    pay-to: "0x1111111111111111111111111111111111111111"
+  chain:
+    enabled: false
+  chaos:
+    enabled: true
+    halt: false
+  scheduler:
+    tick: 1h

@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: livermore
+  # KEY=VALUE lines in .env (gitignored) become properties, e.g. LIVERMORE_PRIVATE_KEY.
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    # File DB: payment state survives process kills and restarts.
+    url: jdbc:h2:file:./data/livermore
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+livermore:
+  # Team name. Must be identical in create_order and query_payment (HSP attribution).
+  merchant-name: Livermore
+  hsp:
+    mode: ${HSP_MODE:mock}            # mock | mcp
+    mcp-url: ${HSP_MCP_URL:https://mcp-qa.hashkeymerchant.com/}
+    request-timeout: 30s
+    poll-interval: 15s                # HSP guide: query every 15 s
+    pending-after: 10m                # HSP guide: report "Pending confirmation" after 10 min
+    preferred-coin: USDC
+    mock-quote-ttl: 5m
+    mock-submit-latency: 1500ms
+  payer:
+    private-key: ${LIVERMORE_PRIVATE_KEY:}
+    max-per-payment-usd: ${MAX_PER_PAYMENT_USD:1.00}
+    max-gas-usd: ${MAX_GAS_USD:0.50}  # allowance when gas_fee_advanced=false and gas is in the total
+    auto-approve: ${AUTO_APPROVE:false}   # HSP guide requires explicit human approval; keep false
+    balance-rpc-url: ${PAYMENT_NETWORK_RPC_URL:}   # e.g. a Sepolia RPC; empty = balance check skipped
+  receiver:
+    pay-to: ${LIVERMORE_PAY_TO:}
+    base-url: ${RECEIVER_BASE_URL:http://localhost:${server.port}}
+    base-price-usd: 0.10
+  chain:
+    enabled: ${REGISTRY_ENABLED:false}
+    rpc-url: ${HSK_RPC_URL:https://testnet.hsk.xyz}
+    chain-id: ${HSK_CHAIN_ID:133}
+    registry-address: ${REGISTRY_ADDRESS:}
+    explorer-url: ${HSK_EXPLORER_URL:https://testnet-explorer.hskchain.net}
+  chaos:
+    # Demo only: lets a request ask the server to halt (like kill -9) at a chosen point.
+    enabled: ${CHAOS_ENABLED:false}
+    halt: true                        # true = Runtime.halt (real crash); tests use false
+  scheduler:
+    tick: 3s
