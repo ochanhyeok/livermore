@@ -4,12 +4,16 @@ import io.livermore.chain.SettlementRegistryClient;
 import io.livermore.config.Json;
 import io.livermore.config.LivermoreProperties;
 import io.livermore.hsp.HspGateway;
+import io.livermore.payment.Payment;
+import io.livermore.payment.PaymentJournal;
 import io.livermore.payment.PaymentRepository;
 import io.livermore.wallet.BalanceChecker;
 import io.livermore.wallet.PayerWallet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,9 +27,11 @@ public class AdminController {
     private final BalanceChecker balances;
     private final SettlementRegistryClient registry;
     private final LivermoreProperties props;
+    private final PaymentJournal journal;
 
     public AdminController(HspGateway hsp, PaymentRepository payments, PayerWallet wallet, BalanceChecker balances,
-                           SettlementRegistryClient registry, LivermoreProperties props) {
+                           SettlementRegistryClient registry, LivermoreProperties props, PaymentJournal journal) {
+        this.journal = journal;
         this.hsp = hsp;
         this.payments = payments;
         this.wallet = wallet;
@@ -67,6 +73,27 @@ public class AdminController {
         if (hsp.diagnostics() != null) {
             out.put("gateway_view", Json.plain(hsp.diagnostics()));
         }
+        return out;
+    }
+
+    /**
+     * Dry-runs a second record() for an already-recorded payment, bypassing our own isRecorded()
+     * check, to show the contract enforces idempotency by itself. No transaction is sent.
+     */
+    @PostMapping("/registry/duplicate-check/{paymentId}")
+    public Map<String, Object> duplicateCheck(@PathVariable String paymentId) {
+        Payment p = journal.load(paymentId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("payment_request_id", p.getPaymentRequestId());
+        if (!registry.enabled() || p.getPaymentRequestId() == null) {
+            out.put("error", "registry " + registry.status());
+            return out;
+        }
+        out.put("is_recorded", registry.isRecorded(p.getPaymentRequestId()));
+        var sim = registry.simulateRecord(p.getPaymentRequestId(), p.getPayer(), p.getPayTo(),
+                new java.math.BigInteger(p.getTokenTotalRaw()), p.getTxSignature(), p.getNetwork());
+        out.put("second_record_reverts", sim.reverted());
+        out.put("revert_reason", sim.error());
         return out;
     }
 }

@@ -115,14 +115,7 @@ public class SettlementRegistryClient {
     /** Sends record(...) and waits for the receipt. Returns the HSK Chain tx hash. */
     public String record(String paymentRequestId, String payer, String payTo, BigInteger amountRaw,
                          String hspTxSignature, String network) {
-        Function fn = new Function("record", List.of(
-                new Utf8String(paymentRequestId),
-                new Address(payer),
-                new Address(payTo),
-                new Uint256(amountRaw),
-                new Bytes32(toBytes32(hspTxSignature)),
-                new Utf8String(network == null ? "" : network)),
-                List.of());
+        Function fn = recordCall(paymentRequestId, payer, payTo, amountRaw, hspTxSignature, network);
         try {
             BigInteger gasPrice = web3j.ethGasPrice().send().getGasPrice();
             RawTransactionManager tm = new RawTransactionManager(web3j, wallet.credentials(), cfg.chainId());
@@ -142,6 +135,50 @@ public class SettlementRegistryClient {
         } catch (Exception e) {
             throw new IllegalStateException("record failed: " + e.getMessage(), e);
         }
+    }
+
+    /** Result of a dry-run (eth_call) of record(); costs no gas. */
+    public record Simulation(boolean reverted, String error) {}
+
+    /**
+     * Dry-runs record(...) as the operator. Used to show that the contract itself refuses a second
+     * receipt for the same payment (AlreadyRecorded), independent of our own isRecorded() check.
+     */
+    public Simulation simulateRecord(String paymentRequestId, String payer, String payTo, BigInteger amountRaw,
+                                     String hspTxSignature, String network) {
+        Function fn = recordCall(paymentRequestId, payer, payTo, amountRaw, hspTxSignature, network);
+        try {
+            var r = web3j.ethCall(Transaction.createEthCallTransaction(wallet.address(), cfg.registryAddress(),
+                    FunctionEncoder.encode(fn)), DefaultBlockParameterName.LATEST).send();
+            if (r.getError() == null && !r.isReverted()) {
+                return new Simulation(false, null);
+            }
+            String data = r.getError() != null && r.getError().getData() != null ? r.getError().getData().replace("\"", "") : "";
+            return new Simulation(true, customError(data));
+        } catch (Exception e) {
+            throw new IllegalStateException("simulation failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static String customError(String data) {
+        for (String sig : new String[] {"AlreadyRecorded(bytes32)", "NotOperator()", "InvalidReceipt()"}) {
+            if (data.startsWith(Hash.sha3String(sig).substring(0, 10))) {
+                return sig.substring(0, sig.indexOf('(')) + (data.length() > 10 ? " 0x" + data.substring(10) : "");
+            }
+        }
+        return data.isEmpty() ? "reverted" : data;
+    }
+
+    private static Function recordCall(String paymentRequestId, String payer, String payTo, BigInteger amountRaw,
+                                       String hspTxSignature, String network) {
+        return new Function("record", List.of(
+                new Utf8String(paymentRequestId),
+                new Address(payer),
+                new Address(payTo),
+                new Uint256(amountRaw),
+                new Bytes32(toBytes32(hspTxSignature)),
+                new Utf8String(network == null ? "" : network)),
+                List.of());
     }
 
     /** HSP tx hash as bytes32: a 32-byte hex hash as-is, empty as zero, anything else hashed. */

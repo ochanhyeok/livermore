@@ -1,0 +1,74 @@
+[
+ {
+  "id": "title",
+  "cap": "Livermore \u2014 exactly-once agent payments on HSP, receipts on HSK Chain",
+  "say": "Jesse Livermore went bankrupt several times. Our agent pays exactly once. This is Livermore: exactly-once agent payments on H S P, with receipts on H S K Chain.",
+  "dur": 10.99
+ },
+ {
+  "id": "agents",
+  "cap": "Receiver agent quotes terms (A2A agent card) \u00b7 Payer agent checks policy and pays through HSP Agentic Payment",
+  "say": "A receiver agent publishes an agent card and quotes a price for a task. A payer agent checks the quote against its policy, and pays through H S P Agentic Payment.",
+  "dur": 9.53
+ },
+ {
+  "id": "create",
+  "cap": "POST /payments with an Idempotency-Key \u2192 create_order \u2192 prepare_payment. Every state is persisted before the next external call.",
+  "say": "The payer asks for a quote and opens a payment with an idempotency key. Create order, prepare payment, quote locked. Every state is saved before the next external call.",
+  "dur": 9.99
+ },
+ {
+  "id": "retry",
+  "cap": "Client retry with the same Idempotency-Key \u2192 same payment, no second order",
+  "say": "A client retry with the same key returns the same payment. No second order is created.",
+  "dur": 5.04
+ },
+ {
+  "id": "sign",
+  "cap": "Human approval 1/2 \u00b7 real USDC balance check \u00b7 EIP-712 signature \u00b7 finalize_payment",
+  "say": "A human reviews the recipient, the payer, and the exact token amount, and approves. The agent checks the real U S D C balance, signs the E I P seven one two authorization, and finalizes the mandate.",
+  "dur": 12.93
+ },
+ {
+  "id": "submit",
+  "cap": "Human approval 2/2 \u2192 SUBMITTING persisted \u2192 submit_payment \u2192 \ud83d\udca5 kill -9 right after the gateway accepts",
+  "say": "Second approval: submit. We armed a crash. The process is killed right after the gateway accepts the payment, before we could save its answer.",
+  "dur": 8.41
+ },
+ {
+  "id": "down",
+  "cap": "Server is dead. The database only knows: SUBMITTING. A naive retry would pay twice.",
+  "say": "The server is dead. All the database knows is: submitting. A naive agent would retry here, and pay twice.",
+  "dur": 6.66
+ },
+ {
+  "id": "restart",
+  "cap": "Restart \u2192 recovery worker: past the submit fence, query_payment only \u2014 submit_payment is never called again",
+  "say": "We restart. The recovery worker finds the in flight payment. Past the submit fence, it never submits again. It only queries the gateway, and adopts its status.",
+  "dur": 9.82
+ },
+ {
+  "id": "final",
+  "cap": "Gateway finalizes \u2192 receipt written to LivermoreSettlementRegistry on HSK Chain testnet",
+  "say": "The gateway finalizes the payment, and the agent writes a receipt to the Livermore settlement registry on H S K Chain.",
+  "dur": 6.64
+ },
+ {
+  "id": "dup",
+  "cap": "Contract-level idempotency: a second record() for the same payment reverts (AlreadyRecorded)",
+  "say": "Even if our own check failed, the contract itself refuses a second receipt for the same payment.",
+  "dur": 5.35
+ },
+ {
+  "id": "score",
+  "cap": "submit_payment calls: 1 \u00b7 duplicate submissions: 0",
+  "say": "One submit call. Zero duplicates. Here is the receipt on the H S K Chain explorer.",
+  "dur": 5.55
+ },
+ {
+  "id": "outro",
+  "cap": "Persisted state machine \u00b7 idempotency \u00b7 crash recovery \u00b7 human approval \u00b7 on-chain idempotency",
+  "say": "Livermore. A persisted state machine, idempotency keys, crash recovery, human approval, and on chain idempotency. Shown here against our H S P gateway simulator, with real balance checks and real receipts on H S K Chain. Live Q A payments are next, once our I P is allowlisted. Our agent pays exactly once.",
+  "dur": 20.7
+ }
+]

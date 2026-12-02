@@ -30,7 +30,7 @@ livermore:
     mode: ${HSP_MODE:mock}            # mock | mcp
     mcp-url: ${HSP_MCP_URL:https://mcp-qa.hashkeymerchant.com/}
     request-timeout: 30s
-    poll-interval: 15s                # HSP guide: query every 15 s
+    poll-interval: ${HSP_POLL_INTERVAL:15s}  # HSP guide: query every 15 s
     pending-after: 10m                # HSP guide: report "Pending confirmation" after 10 min
     preferred-coin: USDC
     mock-quote-ttl: 5m
