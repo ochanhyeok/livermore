@@ -315,8 +315,10 @@ public class PaymentEngine {
             journal.commit(p, "receipt already on-chain (an earlier attempt landed); not sending again");
             return false;
         }
+        // Receipts of mock payments are labelled so they can never be mistaken for real settlements.
+        String network = "mock".equals(hsp.mode()) ? "mock:" + p.getNetwork() : p.getNetwork();
         String tx = registry.record(p.getPaymentRequestId(), p.getPayer(), p.getPayTo(),
-                p.tokenTotalRawValue(), p.getTxSignature(), p.getNetwork());
+                p.tokenTotalRawValue(), p.getTxSignature(), network);
         p.onchainRecorded(tx);
         journal.commit(p, "receipt recorded on HSK Chain: " + registry.explorerTx(tx));
         return false;
