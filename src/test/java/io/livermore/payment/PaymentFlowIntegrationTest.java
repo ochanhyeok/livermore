@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.livermore.config.LivermoreProperties;
+import io.livermore.hsp.HspException;
+import io.livermore.hsp.MockHspGateway;
 import io.livermore.hsp.MockOrder;
 import io.livermore.hsp.MockOrderRepository;
 import io.livermore.receiver.Quote;
@@ -30,6 +32,12 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
 
 /**
  * End-to-end payer flow against the mock gateway, H2 and the real state machine.
@@ -69,6 +77,7 @@ class PaymentFlowIntegrationTest {
     @Autowired RecoveryWorker recovery;
     @Autowired PaymentRepository payments;
     @Autowired MockOrderRepository mockOrders;
+    @MockitoSpyBean MockHspGateway gateway;
 
     @Test
     void happyPath_requiresTwoHumanApprovals_andSubmitsExactlyOnce() {
@@ -236,6 +245,23 @@ class PaymentFlowIntegrationTest {
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.REJECTED);
         assertThat(p.getFlowId()).isNull();
         assertThat(mockOrders.count()).isEqualTo(ordersBefore);
+    }
+
+    @Test
+    void createOrderRefusedByGateway_failsOnce_andRecoveryDoesNotRetry() {
+        doThrow(HspException.fromToolError("create_order: gateway status 400: code 10001: invalid request parameters"))
+                .when(gateway).createOrder(anyString(), anyString(), any());
+        try {
+            Payment p = create("refused order", null);
+            assertThat(p.getStatus()).isEqualTo(PaymentStatus.FAILED);
+            assertThat(p.getHspStatusReason()).contains("invalid request parameters");
+
+            recovery.recoverOnStartup();
+            assertThat(payments.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.FAILED);
+            org.mockito.Mockito.verify(gateway, org.mockito.Mockito.times(1)).createOrder(anyString(), anyString(), any());
+        } finally {
+            doCallRealMethod().when(gateway).createOrder(anyString(), anyString(), any());
+        }
     }
 
     private Payment create(String task, String chaosAt) {

@@ -32,7 +32,8 @@ public enum PaymentStatus {
 
     static {
         NEXT.put(REQUESTED, EnumSet.of(ORDER_CREATING, REJECTED));
-        NEXT.put(ORDER_CREATING, EnumSet.of(ORDER_CREATING, ORDER_CREATED));
+        // FAILED only when the gateway explicitly refused the order (nothing was created).
+        NEXT.put(ORDER_CREATING, EnumSet.of(ORDER_CREATING, ORDER_CREATED, FAILED));
         NEXT.put(ORDER_CREATED, EnumSet.of(AWAITING_SIGN_APPROVAL, REJECTED));
         NEXT.put(QUOTE_EXPIRED, EnumSet.of(AWAITING_SIGN_APPROVAL, REJECTED));
         NEXT.put(AWAITING_SIGN_APPROVAL, EnumSet.of(SIGNED, QUOTE_EXPIRED));

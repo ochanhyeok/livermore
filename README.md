@@ -131,6 +131,22 @@ duplicate-submission count. Add `--yes` to skip the prompts.
 
 https://youtu.be/2-w2LaA7GPw (2 min). Recorded from the live demo console at `/demo/` with `scripts/video/rec.mjs`: the server is really killed after submit and really restarted. HSP runs on the mock gateway in this video (QA allowlist pending).
 
+## Live HSP payment (2026-12-03)
+
+After the QA allowlist was activated, one real payment ran through HSP QA end to end with both human approvals:
+
+| Step | Result |
+|---|---|
+| create_order → prepare_payment | 0.11 USD → token_total_raw 110045 (0.110045 USDC, Sepolia, eip3009) |
+| submit_payment | called **once**, then only query_payment |
+| HSP status | payment-included → payment-safe → **payment-finalized** (~19 min) |
+| Sepolia tx | [0x1484eb78…97f8](https://sepolia.etherscan.io/tx/0x1484eb78a5f8c7cb20a1eeb4d5db0c48a112f78cc7bdf283ac370b98bf7997f8) |
+| HSK Chain receipt | [0xb954279b…5aef](https://testnet-explorer.hskchain.net/tx/0xb954279bd413347799b922f5ad88fb4275bcdac0fa2da33c4e6504cba7eb5aef) |
+
+Open item: query_payment returns `merchant_name: ""` and `attribution_verified: false` although create_order was called with `merchant_name: "Livermore"`; asked the HSP team.
+
+The live run surfaced four bugs the mock could not: SSE events ending in a blank line were dropped, Sepolia lists two USDC tokens (select by contract address), `amount.value` must be a decimal string, and a definite create_order refusal was retried as "outcome unknown".
+
 ## Deployments
 
 | Network | Contract | Address |

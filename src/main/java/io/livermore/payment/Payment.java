@@ -145,6 +145,12 @@ public class Payment {
         moveTo(PaymentStatus.REJECTED);
     }
 
+    /** The gateway explicitly rejected create_order (e.g. invalid parameters): no order exists. */
+    void orderRefused(String reason) {
+        hspStatusReason = reason;
+        moveTo(PaymentStatus.FAILED);
+    }
+
     /** Returns true when this is a retry after an unknown create_order outcome. */
     boolean beginOrderCreation() {
         boolean retry = status == PaymentStatus.ORDER_CREATING;

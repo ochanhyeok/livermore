@@ -164,7 +164,7 @@ public class PaymentEngine {
                 ? "create_order outcome unknown (crash/timeout); creating the order again. No funds can move "
                   + "without a payer signature, so at worst an unpaid order is orphaned"
                 : "calling get_chain_config + create_order");
-        ChainConfig.TokenOption token = hsp.getChainConfig().select(props.hsp().preferredCoin());
+        ChainConfig.TokenOption token = hsp.getChainConfig().select(props.hsp().preferredTokenAddress(), props.hsp().preferredCoin());
         JsonNode cart = CartMandateBuilder.build(p.getId(), p.getTask(), p.getAmountUsd(), p.getPayTo(), token, clock.instant());
         HspGateway.OrderCreated order = hsp.createOrder(p.getMerchantName(), p.getPayTo(), cart);
         p.orderCreated(token, order);
@@ -330,6 +330,13 @@ public class PaymentEngine {
         if (e.isQuoteExpired() && (!p.getStatus().submitFenced() || p.getStatus() == PaymentStatus.SUBMITTING)) {
             // Before the fence, or the gateway explicitly refused this submission: nothing executed.
             return expire(p, "gateway reported quote expired (" + e.code() + ")");
+        }
+        if (p.getStatus() == PaymentStatus.ORDER_CREATING && !e.uncertain()) {
+            // A definite answer (e.g. 400 invalid parameters) means no order exists. Retrying the same
+            // request would only hit the gateway again with the same result.
+            p.orderRefused(e.getMessage());
+            journal.commit(p, "gateway refused create_order; no order was created, not retrying: " + e.getMessage());
+            return false;
         }
         String prefix = p.getStatus() == PaymentStatus.SUBMITTING
                 ? "submit outcome uncertain; will only query_payment from now on: "

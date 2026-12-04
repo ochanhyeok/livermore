@@ -57,6 +57,7 @@ public final class CartMandateBuilder {
 
     private static void amount(ObjectNode node, BigDecimal usd) {
         node.put("currency", "USD");
-        node.put("value", usd);
+        // Live gateway rejects a JSON number here (400 code 10001); it must be a decimal string.
+        node.put("value", usd.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
     }
 }

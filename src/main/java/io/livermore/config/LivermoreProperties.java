@@ -21,6 +21,7 @@ public record LivermoreProperties(
             Duration pollInterval,
             Duration pendingAfter,
             String preferredCoin,
+            String preferredTokenAddress,
             Duration mockQuoteTtl,
             Duration mockSubmitLatency) {
         public boolean isMock() {

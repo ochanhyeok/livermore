@@ -69,7 +69,13 @@ Side exits: QUOTE_EXPIRED (→ re-prepare, new approvals + signature), FAILED, R
 - `HspGateway` interface → `McpHspGateway` (real) and `MockHspGateway` (same shapes, moves nothing, never fakes a tx hash). Mode via `HSP_MODE=mcp|mock`.
 - Receiver agent endpoints: `GET /.well-known/agent-card.json`, `POST /a2a/receiver/quote`.
 - Admin: `GET /admin/hsp/tools` (live MCP schemas — verify argument names before the first real payment), `/admin/hsp/chain-config`, `/admin/stats`.
-- Field names in `McpHspGateway` args and `CartMandateBuilder` follow the guide but are NOT yet verified against live schemas (IP allowlist pending as of 2026-12-02 19:20 KST: Cloudflare 403).
+- Allowlist active 2026-12-03 (~19:20 KST). Live schemas verified; fixes found only against the real server:
+  - SSE responses end with a blank line; `String.split` dropped it → "empty SSE response" (fixed: split limit -1).
+  - `get_chain_config` = `{networks:[{chain_id,name}], tokens:[{address,chain_id,symbol,decimals,payment_protocol}]}`; network name is `sepolia`. Sepolia has two eip3009 USDC (`USDC` 0x1c7D… and `USDC1` 0x56dc…) → select by `HSP_TOKEN_ADDRESS` (default 0x1c7D…).
+  - `cart_mandate` amount.value must be a decimal **string** ("0.11"); a JSON number → 400 code 10001.
+  - `submit_payment.payment_mandate_json` is a string.
+  - A definite create_order refusal now → FAILED (was retried every tick as "outcome unknown").
+- **First live payment 2026-12-03:** payment_request_id `4fb74ed1-684b-4f5c-af83-1557d932417d`, flow_id `39edf119-f395-4beb-8075-92203996cf93`, 110045 raw USDC, submit once, payment-finalized. Sepolia tx `0x1484eb78a5f8c7cb20a1eeb4d5db0c48a112f78cc7bdf283ac370b98bf7997f8`; HSK receipt tx `0xb954279bd413347799b922f5ad88fb4275bcdac0fa2da33c4e6504cba7eb5aef`. attribution_verified=false (gateway returns merchant_name "") — asked organizers; do not "fix" by guessing.
 - Payer agent: `POST /payments` (Idempotency-Key), approvals, `GET /payments/{id}`.
 
 ## Plan for tonight

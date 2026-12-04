@@ -40,6 +40,30 @@ class HspParsingTest {
     }
 
     @Test
+    void chainConfig_liveShape_resolvesNetworkNameFromNetworksListAndSelectsByAddress() {
+        // Shape returned by the live HSP QA get_chain_config on 2026-12-03 (trimmed).
+        ChainConfig cfg = ChainConfig.parse(Json.parse("""
+                {"networks":[{"chain_id":11155111,"name":"sepolia","is_testnet":true},
+                             {"chain_id":133,"name":"hashkey-testnet","is_testnet":true}],
+                 "tokens":[{"address":"0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","chain_id":11155111,"decimals":6,
+                            "symbol":"USDC","payment_protocol":"eip3009"},
+                           {"address":"0x56dc763551F106c9EA80CCA0521f7a7Bca79eC9E","chain_id":11155111,"decimals":6,
+                            "symbol":"USDC1","payment_protocol":"eip3009"},
+                           {"address":"0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6","chain_id":133,"decimals":6,
+                            "symbol":"USDC","payment_protocol":"eip3009"}]}
+                """));
+
+        assertThatThrownBy(() -> cfg.select("USDC")).hasMessageContaining("Ambiguous");
+        ChainConfig.TokenOption t = cfg.select("0x1c7d4b196cb0c7b01d743fbc6116a902379c7238", "USDC");
+        assertThat(t.network()).isEqualTo("sepolia");
+        assertThat(t.chainId()).isEqualTo("11155111");
+        assertThat(t.coin()).isEqualTo("USDC");
+        assertThat(t.protocol()).isEqualTo("eip3009");
+        assertThatThrownBy(() -> cfg.select("0x0000000000000000000000000000000000000001", "USDC"))
+                .hasMessageContaining("no enabled token");
+    }
+
+    @Test
     void cartMandate_hasEveryFieldTheGuideRequires() {
         ChainConfig.TokenOption token = new ChainConfig.TokenOption("ethereum-sepolia", "11155111", "USDC", "0xA", 6, "eip3009");
         JsonNode cart = CartMandateBuilder.build("cart-1", "task", new BigDecimal("0.10"),
@@ -52,7 +76,10 @@ class HspParsingTest {
         assertThat(method.path("supported_methods").asText()).isEqualTo("https://www.x402.org/");
         assertThat(method.path("data").path("x402Version").asInt()).isEqualTo(2);
         assertThat(method.path("data").path("network").asText()).isEqualTo("ethereum-sepolia");
-        assertThat(c.path("payment_request").path("details").path("total").path("amount").path("currency").asText()).isEqualTo("USD");
+        JsonNode totalAmount = c.path("payment_request").path("details").path("total").path("amount");
+        assertThat(totalAmount.path("currency").asText()).isEqualTo("USD");
+        assertThat(totalAmount.path("value").isTextual()).isTrue(); // live gateway: 400 for a JSON number
+        assertThat(totalAmount.path("value").asText()).isEqualTo("0.10");
         assertThat(cart.has("merchant_authorization")).isFalse();
     }
 

@@ -163,9 +163,14 @@ public class McpClient {
         if (!contentType.contains("text/event-stream")) {
             return Json.parse(body);
         }
+        return parseSse(body, id);
+    }
+
+    static JsonNode parseSse(String body, long id) {
         JsonNode last = null;
         StringBuilder data = new StringBuilder();
-        for (String line : (body + "\n\n").split("\n")) {
+        // limit -1 keeps trailing empty lines: the blank line that ends the last SSE event.
+        for (String line : (body + "\n\n").split("\r?\n", -1)) {
             String l = line.stripTrailing();
             if (l.startsWith("data:")) {
                 data.append(l.substring(5).trim());

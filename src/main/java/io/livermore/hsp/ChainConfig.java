@@ -3,7 +3,9 @@ package io.livermore.hsp;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.livermore.config.Json;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Parsed get_chain_config response. The parser walks the tree for token entries
@@ -16,8 +18,21 @@ public record ChainConfig(JsonNode raw, List<TokenOption> tokens) {
             String network, String chainId, String coin, String address, int decimals, String protocol) {}
 
     public static ChainConfig parse(JsonNode raw) {
-        List<TokenOption> out = new ArrayList<>();
-        walk(raw, null, null, out);
+        List<TokenOption> found = new ArrayList<>();
+        walk(raw, null, null, found);
+        // Live HSP shape: tokens carry only chain_id; network names sit in a separate networks[] list.
+        Map<String, String> names = new HashMap<>();
+        raw.path("networks").forEach(n -> {
+            String cid = Json.text(n, "chain_id");
+            String name = Json.text(n, "name");
+            if (cid != null && name != null) {
+                names.put(cid, name);
+            }
+        });
+        List<TokenOption> out = found.stream()
+                .map(t -> t.network() != null || t.chainId() == null ? t
+                        : new TokenOption(names.get(t.chainId()), t.chainId(), t.coin(), t.address(), t.decimals(), t.protocol()))
+                .toList();
         return new ChainConfig(raw, out);
     }
 
@@ -49,6 +64,18 @@ public record ChainConfig(JsonNode raw, List<TokenOption> tokens) {
                 walk(e.getValue(), net, cid, out);
             }
         });
+    }
+
+    /** Picks the token at the preferred contract address; falls back to the coin symbol. */
+    public TokenOption select(String preferredAddress, String preferredCoin) {
+        if (preferredAddress != null && !preferredAddress.isBlank()) {
+            return tokens.stream()
+                    .filter(t -> preferredAddress.equalsIgnoreCase(t.address()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("get_chain_config has no enabled token at "
+                            + preferredAddress + ". Options: " + tokens));
+        }
+        return select(preferredCoin);
     }
 
     /** Picks the preferred coin when present; refuses to guess between several otherwise. */

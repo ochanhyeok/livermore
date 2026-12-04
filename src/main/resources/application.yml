@@ -33,6 +33,8 @@ livermore:
     poll-interval: ${HSP_POLL_INTERVAL:15s}  # HSP guide: query every 15 s
     pending-after: 10m                # HSP guide: report "Pending confirmation" after 10 min
     preferred-coin: USDC
+    # Sepolia lists two eip3009 USDC tokens; pick the one the payer actually holds (Circle faucet USDC)
+    preferred-token-address: ${HSP_TOKEN_ADDRESS:0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238}
     mock-quote-ttl: 5m
     mock-submit-latency: 1500ms
   payer:

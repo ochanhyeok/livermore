@@ -14,8 +14,7 @@ import org.springframework.stereotype.Component;
  * Real HSP Agentic Payment gateway over MCP. Connects lazily (never on startup) so a blocked
  * endpoint is not hit repeatedly.
  *
- * Argument names follow the HSP guide. Check them against GET /admin/hsp/tools (live schemas)
- * before the first real payment.
+ * Argument names checked against the live tools/list schemas on 2026-12-03.
  */
 @Component
 @ConditionalOnProperty(name = "livermore.hsp.mode", havingValue = "mcp")
@@ -79,7 +78,9 @@ public class McpHspGateway implements HspGateway {
     @Override
     public SubmitResult submitPayment(JsonNode paymentMandateJson) {
         ObjectNode args = Json.obj();
-        args.set("payment_mandate_json", paymentMandateJson);
+        // Live schema: payment_mandate_json is a string. Pass finalize_payment's value unchanged.
+        args.put("payment_mandate_json", paymentMandateJson.isTextual()
+                ? paymentMandateJson.textValue() : Json.write(paymentMandateJson));
         JsonNode r = mcp.callTool("submit_payment", args);
         return new SubmitResult(Json.firstText(r, "status", "payment.status"), r);
     }
@@ -87,7 +88,11 @@ public class McpHspGateway implements HspGateway {
     @Override
     public QueryResult queryPayment(String flowId, String paymentRequestId, String expectedMerchantName) {
         ObjectNode args = Json.obj();
-        args.put("flow_id", flowId);
+        if (flowId != null) {
+            args.put("flow_id", flowId);
+        } else {
+            args.put("payment_request_id", paymentRequestId);
+        }
         args.put("expected_merchant_name", expectedMerchantName);
         return HspResponses.query(mcp.callTool("query_payment", args));
     }

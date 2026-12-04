@@ -12,7 +12,7 @@ final class TestWallets {
         LivermoreProperties props = new LivermoreProperties(
                 "Livermore",
                 new LivermoreProperties.Hsp("mock", "", Duration.ofSeconds(5), Duration.ofSeconds(15),
-                        Duration.ofMinutes(10), "USDC", Duration.ofMinutes(5), Duration.ZERO),
+                        Duration.ofMinutes(10), "USDC", null, Duration.ofMinutes(5), Duration.ZERO),
                 new LivermoreProperties.Payer(key, BigDecimal.ONE, BigDecimal.ZERO, false, ""),
                 null, null, null, null);
         return new PayerWallet(props);
